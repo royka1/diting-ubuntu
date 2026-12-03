@@ -1,0 +1,99 @@
+From f2848d0a591e2d41a80d105cc1b66530ba3a07e9 Mon Sep 17 00:00:00 2001
+From: royka1 <397414+royka1@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 22:40:54 +0100
+Subject: [PATCH] drm/msm/dsi: Support sending all DSC slices of a line in one
+ packet
+
+The DSI host always sent one DSC slice per packet. Some panel DDICs
+expect every slice of a line in a single packet (vendor
+qcom,mdss-dsc-slice-per-pkt = 2). Add MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT
+for panels to request this, and scale the packet word count and packets
+per line accordingly.
+
+Modelled on the same flag in linux-next (next-20260729).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TusYKnwv3Mdszu23WUyV1b
+Signed-off-by: royka1 <397414+royka1@users.noreply.github.com>
+---
+ drivers/gpu/drm/msm/dsi/dsi_host.c | 26 ++++++++++----------------
+ include/drm/drm_mipi_dsi.h         |  2 ++
+ 2 files changed, 12 insertions(+), 16 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index dc882d5bd..3397200d7 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -169,6 +169,7 @@ struct msm_dsi_host {
+ 	/* RC parameters supplied by the panel, used instead of the DSC 1.1 table */
+ 	struct drm_dsc_config dsc_panel_rc;
+ 	bool dsc_has_panel_rc;
++	unsigned int dsc_slice_per_pkt;
+ 
+ 	/* connected device info */
+ 	unsigned int channel;
+@@ -955,17 +956,11 @@ static void dsi_update_dsc_timing(struct msm_dsi_host *msm_host, bool is_cmd_mod
+ 	slice_per_intf = dsc->slice_count;
+ 
+ 	total_bytes_per_intf = dsc->slice_chunk_size * slice_per_intf;
+-	bytes_per_pkt = dsc->slice_chunk_size; /* * slice_per_pkt; */
++	bytes_per_pkt = dsc->slice_chunk_size * msm_host->dsc_slice_per_pkt;
+ 
+ 	eol_byte_num = total_bytes_per_intf % 3;
+ 
+-	/*
+-	 * Typically, pkt_per_line = slice_per_intf * slice_per_pkt.
+-	 *
+-	 * Since the current driver only supports slice_per_pkt = 1,
+-	 * pkt_per_line will be equal to slice per intf for now.
+-	 */
+-	pkt_per_line = slice_per_intf;
++	pkt_per_line = slice_per_intf / msm_host->dsc_slice_per_pkt;
+ 
+ 	if (is_cmd_mode) /* packet data type */
+ 		reg = DSI_COMMAND_COMPRESSION_MODE_CTRL_STREAM0_DATATYPE(MIPI_DSI_DCS_LONG_WRITE);
+@@ -1119,14 +1114,9 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
+ 		if (!msm_host->dsc)
+ 			wc = hdisplay * mipi_dsi_pixel_format_to_bpp(msm_host->format) / 8 + 1;
+ 		else
+-			/*
+-			 * When DSC is enabled, WC = slice_chunk_size * slice_per_pkt + 1.
+-			 * Currently, the driver only supports default value of slice_per_pkt = 1
+-			 *
+-			 * TODO: Expand mipi_dsi_device struct to hold slice_per_pkt info
+-			 *       and adjust DSC math to account for slice_per_pkt.
+-			 */
+-			wc = msm_host->dsc->slice_chunk_size + 1;
++			/* When DSC is enabled, WC = slice_chunk_size * slice_per_pkt + 1 */
++			wc = msm_host->dsc->slice_chunk_size *
++			     msm_host->dsc_slice_per_pkt + 1;
+ 
+ 		dsi_write(msm_host, REG_DSI_CMD_MDP_STREAM0_CTRL,
+ 			DSI_CMD_MDP_STREAM0_CTRL_WORD_COUNT(wc) |
+@@ -1740,6 +1730,10 @@ static int dsi_host_attach(struct mipi_dsi_host *host,
+ 		msm_host->dsc_panel_rc = *dsi->dsc;
+ 		msm_host->dsc_has_panel_rc =
+ 			dsi->dsc->rc_range_params[0].range_max_qp != 0;
++		if (dsi->mode_flags & MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT)
++			msm_host->dsc_slice_per_pkt = dsi->dsc->slice_count;
++		else
++			msm_host->dsc_slice_per_pkt = 1;
+ 	}
+ 
+ 	if (msm_host->format == MIPI_DSI_FMT_RGB101010) {
+diff --git a/include/drm/drm_mipi_dsi.h b/include/drm/drm_mipi_dsi.h
+index b429acde4..7ff439672 100644
+--- a/include/drm/drm_mipi_dsi.h
++++ b/include/drm/drm_mipi_dsi.h
+@@ -138,6 +138,8 @@ struct mipi_dsi_host *of_find_mipi_dsi_host_by_node(struct device_node *node);
+ #define MIPI_DSI_MODE_LPM		BIT(11)
+ /* transmit data ending at the same time for all lanes within one hsync */
+ #define MIPI_DSI_HS_PKT_END_ALIGNED	BIT(12)
++/* pack all DSC slices for a line into a single packet */
++#define MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT	BIT(13)
+ 
+ enum mipi_dsi_pixel_format {
+ 	MIPI_DSI_FMT_RGB888,
+-- 
+2.56.1
+

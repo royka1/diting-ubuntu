@@ -13,6 +13,8 @@ Values marked **M** were measured on the owner's 22081212UG unit (2026-10-11).
 | Android | 15, HyperOS OS3.0.5.0.VLFEUXM, vendor 12, kernel 5.10.236-android12-9 | M |
 | Bootloader | unlocked, orange state, Magisk root | M |
 | Panel | `qcom,mdss_dsi_l12_36_02_0b_dsc_cmd` "xiaomi 36 02 0b mp cmd mode dsc dsi panel", 1220x2712, 60 Hz in the selected timing, DSC (slice 610x12), 30 bpp, command mode | M |
+| Panel (second source) | `qcom,mdss_dsi_l12_42_02_0a_dsc_cmd` "xiaomi 42 02 0a mp cmd mode dsc dsi panel" in other 12T Pro units: same size, DSC, lanes, supplies, reset/ESD GPIOs; different init sequence, reset timing, vertical porches 20/20, DSC 1.1 without SCR. The bootloader names the fitted panel in `msm_drm.dsi_display0=` | S (vendor dtbo from another owner) |
+| Touch (second source) | Goodix GT9916 "BerlinD" (vendor goodix_core, `TP is goodix` when GPIO 119 reads 0) on the 42 02 0a phone; same SPI bus/CS, IRQ GPIO 21, reset GPIO 20, AVDD enable GPIO 71, VDD PM8350C L2 as the ST FTM5, range 12200x27120 | S (Android dmesg and live DT from another owner) |
 | RAM | System RAM ranges up to 0xa7fffffff in `/proc/iomem` | M |
 
 ## Storage / partitions

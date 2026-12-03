@@ -1,11 +1,90 @@
 # Known issues and risks
 
-State as of 2026-10-21 (kernel 7.2.10-diting r46, device-xiaomi-diting 0.7.17,
+State as of 2026-12-03 (kernel 7.2.10-diting r48, device-xiaomi-diting 0.7.20,
 firmware-xiaomi-diting 0.9.5, phosh 0.54.0-1diting1, diting-firmware-setup
 0.1.1). Device evidence is
 in `docs/BRINGUP_STATUS.md`.
 
 ## Open, device-confirmed
+
+- **Second panel type, 42 02 0a** (r47/r48, patches 0097-0099, display
+  DEVICE-TESTED on one 42 02 0a phone since r48):
+  some Xiaomi 12T Pro units have the "42 02 0a" panel instead of the
+  "36 02 0b" panel this port was developed on. Before r47 the screen of such
+  a phone stays dark, because it gets the wrong init sequence. Since r47 the
+  panel driver picks the panel that the bootloader names in
+  `msm_drm.dsi_display0=` and logs `panel 42 02 0a (named by the
+  bootloader)` or `panel 36 02 0b (...)`. Check which panel a phone has with
+  `tr ' ' '\n' < /proc/cmdline | grep dsi_display`. The 42 02 0a values come
+  from the vendor dtbo and have not been tried on such a phone yet. On the
+  development phone (36 02 0b) r47 is DEVICE-TESTED: the bootloader passes
+  `msm_drm.dsi_display0=qcom,mdss_dsi_l12_36_02_0b_dsc_cmd:` to the mainline
+  kernel as well, the driver logs `panel 36 02 0b (named by the bootloader)`
+  and the display works as before.
+
+  Report from a 42 02 0a phone on r47: the panel is detected and lights up,
+  the right half of the screen is correct, but the left half (the left DSC
+  slice) shows white noise and coloured lines; touch does not work. The
+  vendor setup of this panel sends both DSC slices of a line in one DSI
+  packet (`qcom,mdss-dsc-slice-per-pkt = 2`); mainline sent one slice per
+  packet. r48 (patches 0098/0099) sends both slices in one packet on the
+  42 02 0a panel and logs `DSC: 2 slice(s) per packet, standard PPS on`.
+  DEVICE-TESTED on the 42 02 0a phone (2026-12-03, reported by its owner):
+  the whole screen is correct. To try other settings without a new kernel, create
+  `/etc/modprobe.d/l12-panel.conf` with for example
+  `options panel_xiaomi_l12_36_02_0b dsc_slices_per_pkt=1 send_pps=0`
+  and reboot (`dsc_slices_per_pkt`: 0 = panel default, 1 or 2; `send_pps`:
+  send the standard PPS after the vendor DSC command, default 1).
+
+- **No sound without `alsa-ucm-conf`** (device package 0.7.19): our UCM
+  profile (`conf.d/sm8450/XIAOMI-DITING.conf`) is loaded through the
+  top-level `/usr/share/alsa/ucm2/ucm.conf` from Ubuntu's `alsa-ucm-conf`,
+  which is only a Recommends of libasound2. A phone installed without it
+  showed the card in `/proc/asound/cards` but PipeWire offered only the
+  "Off"/"Pro Audio" profiles and a Dummy Output. Fix: `sudo apt install
+  alsa-ucm-conf` and `systemctl --user restart wireplumber`. 0.7.19 makes it
+  a dependency of device-xiaomi-diting.
+  Second cause on the same phone (fixed in 0.7.20): the mic front-end route
+  (`MultiMedia2 Mixer TX_CODEC_DMA_TX_3`) was only set by the Mic device's
+  EnableSequence. PipeWire probes all PCMs of the verb before enabling
+  devices; the unrouted capture PCM fails to open (EINVAL) and PipeWire
+  rejects the whole HiFi verb, so there is no speaker either. The
+  development phone only worked because its saved ALSA mixer state had the
+  route on. 0.7.20 sets both front-end routes in the verb's EnableSequence.
+  Verified on the other phone (2026-12-03): with the route off the old
+  profile is rejected; with it on PipeWire offers Speakers and Internal
+  Microphones; the new verb sequence sets the route.
+
+- **Second touch controller, Goodix GT9916** (r48, patch 0100, UNTESTED ON
+  DEVICE): the 42 02 0a phone has a Goodix "BerlinD" touch controller
+  instead of the ST FTM5 (Android: `TP is goodix`, chosen by GPIO 119), on
+  the same SPI bus, pins and supplies. The touchscreen node now lists both
+  `st,ftm5-spi` and `goodix,gt9916`; both drivers load and the one that
+  finds its chip binds. On a phone with the other chip, the non-matching
+  driver logs a failed probe (FTM5: `controller not ready: -110`; Goodix:
+  `device confirm failed`), which is expected.
+  First r48 test on the Goodix phone: no touch, because the Goodix driver
+  was never loaded. SPI devices only report their first compatible to udev
+  (`MODALIAS=spi:ftm5-spi`), so only `st-ftm5` is autoloaded. After a
+  manual `modprobe goodix_berlin_spi` the driver bound and touch worked.
+  Device package 0.7.18 adds `/etc/modprobe.d/diting-touch.conf`
+  (`softdep st_ftm5 post: goodix_berlin_spi`) so the Goodix driver is
+  loaded automatically; that package itself is UNTESTED ON DEVICE.
+
+- **Short display stutters on the 42 02 0a phone** (2026-12-03, open): its
+  owner reports rare freezes of the picture, a fraction of a second up to a
+  second, while touch input keeps arriving. Measured on that phone: no
+  kernel display, GPU or UFS errors, no interrupt storm, no throttling; the
+  compositor was idle in poll during the stalls; libinput twice reported
+  `event processing lagging behind` right after an `Atomic commit failed:
+  EBUSY`. The Wi-Fi PCIe link logs occasional corrected AER errors, which do
+  not line up with the stalls. Cause unknown. To rule out clock scaling,
+  `release/diting-governors.sh` sets the CPU governor, the UFS and GPU
+  minimum clocks and GPU runtime PM (`performance`, interactive `manual`,
+  `default` to undo, `status`), kept across reboots by
+  `diting-governors.service`. Script tested against a copy of that phone's
+  sysfs layout only; the boot service is UNTESTED ON DEVICE. Our kernel has
+  no devfreq `performance` governor, so the script raises `min_freq`.
 
 - **Charging state** (r44, patch 0091): the firmware reports the battery
   current as negative while charging, and upower 1.91 calls any battery with
