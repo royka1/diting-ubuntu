@@ -1,6 +1,6 @@
 # Known issues and risks
 
-State as of 2026-12-03 (kernel 7.2.10-diting r48, device-xiaomi-diting 0.7.20,
+State as of 2026-12-03 (kernel 7.2.10-diting r49, device-xiaomi-diting 0.7.21,
 firmware-xiaomi-diting 0.9.5, phosh 0.54.0-1diting1, diting-firmware-setup
 0.1.1). Device evidence is
 in `docs/BRINGUP_STATUS.md`.
@@ -78,7 +78,11 @@ in `docs/BRINGUP_STATUS.md`.
   compositor was idle in poll during the stalls; libinput twice reported
   `event processing lagging behind` right after an `Atomic commit failed:
   EBUSY`. The Wi-Fi PCIe link logs occasional corrected AER errors, which do
-  not line up with the stalls. Cause unknown. To rule out clock scaling,
+  not line up with the stalls (r49 patch 0132 turns ASPM L0s off on that
+  link, which removed them on the diting-debian fork's unit). A likely
+  cause: without `capacity-dmips-mhz` the scheduler treats all eight cores
+  as equal, so a busy thread can stay on a 2 GHz A510 while the X2 idles;
+  r49 patch 0102 describes the capacities (UNTESTED here). Cause unknown. To rule out clock scaling,
   `release/diting-governors.sh` sets the CPU governor, the UFS and GPU
   minimum clocks and GPU runtime PM (`performance`, interactive `manual`,
   `default` to undo, `status`), kept across reboots by
@@ -106,6 +110,12 @@ in `docs/BRINGUP_STATUS.md`.
   Both hangs started when the GPU resumed from idle. r44 (0092) keeps the
   A730 powered for 1 s after it goes idle instead of 66 ms, as an
   experiment to make resumes rarer; whether it helps is not yet known.
+  r49 carries the likely cause and its fix, from upstream stable via the
+  diting-debian fork: the HFI interrupt handler cleared every bit of
+  GMU2HOST_INTR_INFO, including the MSGQ and OOB-ack bits that the HFI and
+  `GPU_SET` waits poll for, so a badly timed interrupt erased the GMU's
+  answer (patches 0103/0104). 0107 forces a cold GMU boot on hang recovery.
+  UNTESTED ON THE DEVELOPMENT PHONE; count HFI/OOB timeouts against r48.
 - **Call audio** works in both directions on 3G calls, with Fluence echo and
   noise cancellation; calls start on the earpiece, the Calls app's speaker
   and mute buttons work (diting-callaudio replaces callaudiod, whose port
@@ -240,10 +250,21 @@ in `docs/BRINGUP_STATUS.md`.
 - **Shutdown**: `gnome-session-init-worker` ignores SIGTERM; session scopes get a
   5 s stop timeout (device package) instead of the 90 s default.
 - `disp_cc_mdss_mdp_clk_src: rcg didn't update its configuration` warning at
-  boot (harmless so far).
+  boot (harmless so far; r49 patch 0105 from upstream removes it on the
+  diting-debian fork's unit).
 - `systemd-networkd` runs next to NetworkManager.
 
 ### Video encoder resets the phone (SM8475 iris, r35)
+
+r49 registers the encoder again (patches 0111 and 0114-0131 from the
+diting-debian fork, where it runs under RustDesk on their units): 0111
+raises the MXC rail to the corner the vendor requires at the two top core
+clocks (the encoder takes the 444 MHz point and reset the SoC at MXC one
+corner low), and 0122 adds the secure ARP buffers the Iris2 encoder needs.
+DEVICE-TESTED 2026-12-03 on the development phone: `gst-launch-1.0
+videotestsrc ! v4l2h264enc` encoded 300 frames of 1920x1080p60 in 3.2 s with
+the core clock at 444 MHz, without a reset or kernel error (live `dmesg -w`
+over the network). Longer and real-camera encodes not yet tried. History:
 
 The hardware encoder is disabled in r36 (only `/dev/video0`, the decoder, is
 registered). With the encoder enabled, starting the raw input port hangs the

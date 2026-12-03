@@ -52,3 +52,4 @@ src/diting-resuspend usr/libexec/diting
 systemd/diting-resuspend.service usr/lib/systemd/system
 system-sleep/diting-resuspend usr/lib/systemd/system-sleep
 fastrpc/xiaomi-diting.yaml usr/share/qcom/conf.d
+udev/70-diting-iris-decoder.rules usr/lib/udev/rules.d

@@ -1,0 +1,61 @@
+From 7af737b7f54be6e2891f5ec0a90d307340a5314a Mon Sep 17 00:00:00 2001
+From: royka1 <397414+royka1@users.noreply.github.com>
+Date: Sat, 21 Nov 2026 16:30:00 +0000
+Subject: [PATCH] arm64: dts: qcom: sm8475-xiaomi-diting: OTG (USB host mode)
+
+Switch the USB controller from the fixed peripheral of the bring-up to
+dual role and wire the role switch to pmic_glink's UCSI connector, as
+the sm8650 boards do: plugging an OTG adapter enumerates devices on
+the eUSB2 (high-speed only) bus. The NCM+ACM gadget keeps working
+when the port is in device role.
+
+Signed-off-by: royka1 <397414+royka1@users.noreply.github.com>
+Picked-from: diting-debian (github.com/n3o4po11o/diting-debian) kernel patch 0098
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TusYKnwv3Mdszu23WUyV1b
+---
+ .../boot/dts/qcom/sm8475-xiaomi-diting.dts    | 31 +++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8475-xiaomi-diting.dts b/arch/arm64/boot/dts/qcom/sm8475-xiaomi-diting.dts
+index f3db2258e..954b222e1 100644
+--- a/arch/arm64/boot/dts/qcom/sm8475-xiaomi-diting.dts
++++ b/arch/arm64/boot/dts/qcom/sm8475-xiaomi-diting.dts
+@@ -1548,3 +1548,34 @@ vreg_pmu_rfa_1p7: ldo9 {
+ 		};
+ 	};
+ };
++
++&usb_1 {
++	dr_mode = "otg";
++	usb-role-switch;
++};
++
++&usb_1_dwc3_hs {
++	remote-endpoint = <&pmic_glink_hs_in>;
++};
++
++&{/pmic-glink} {
++	connector@0 {
++		compatible = "usb-c-connector";
++		reg = <0>;
++		power-role = "dual";
++		data-role = "dual";
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++
++				pmic_glink_hs_in: endpoint {
++					remote-endpoint = <&usb_1_dwc3_hs>;
++				};
++			};
++		};
++	};
++};
+-- 
+2.56.1
+

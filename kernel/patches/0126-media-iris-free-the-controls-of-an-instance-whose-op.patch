@@ -1,0 +1,37 @@
+From 474e51f0a034ea075b567a55ea0397795dfdc231 Mon Sep 17 00:00:00 2001
+From: f <f@f>
+Date: Thu, 26 Nov 2026 21:53:16 +0800
+Subject: [PATCH] media: iris: free the controls of an instance whose open() is
+ refused
+
+iris_vdec_inst_init() has set the control handler up by the time
+iris_add_session() refuses the instance; the path that frees the two
+formats leaves the handler's own allocations behind. iris_close() frees
+it; do the same here.
+
+Local, not upstream. It follows the upstream patch that refuses open()
+at the session limit and shares its failure path.
+
+Signed-off-by: royka1 <397414+royka1@users.noreply.github.com>
+Picked-from: diting-debian (github.com/n3o4po11o/diting-debian) kernel patch 0131
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TusYKnwv3Mdszu23WUyV1b
+---
+ drivers/media/platform/qcom/iris/iris_vidc.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/media/platform/qcom/iris/iris_vidc.c b/drivers/media/platform/qcom/iris/iris_vidc.c
+index 699759383..1c758e64c 100644
+--- a/drivers/media/platform/qcom/iris/iris_vidc.c
++++ b/drivers/media/platform/qcom/iris/iris_vidc.c
+@@ -214,6 +214,7 @@ int iris_open(struct file *filp)
+ 	return 0;
+ 
+ fail_inst_deinit:
++	v4l2_ctrl_handler_free(&inst->ctrl_handler);
+ 	kfree(inst->fmt_src);
+ 	kfree(inst->fmt_dst);
+ fail_m2m_ctx_release:
+-- 
+2.56.1
+

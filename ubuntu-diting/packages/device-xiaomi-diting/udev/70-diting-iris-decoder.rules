@@ -1,0 +1,5 @@
+# libva-v4l2-stateful opens only /dev/video0 or /dev/video-dec0
+# (v4l2_open_device). The iris decoder is /dev/video0 only when it registers
+# before the cameras and the encoder; name it, whatever its number.
+# From the diting-debian fork (libva-v4l2-stateful 0diting3).
+SUBSYSTEM=="video4linux", ATTR{name}=="qcom-iris-decoder", SYMLINK+="video-dec0"
